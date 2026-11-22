@@ -163,6 +163,98 @@ class StackingTest < Minitest::Test
     assert_empty out
   end
 
+  FAKE_GH = <<~'RUBY'
+    #!/usr/bin/env ruby
+    require "json"
+    dir = ENV.fetch("FAKE_GH_DIR")
+    File.open("#{dir}/log", "a") { |f| f.puts ARGV.join(" ") }
+    made = File.exist?("#{dir}/made") ? JSON.parse(File.read("#{dir}/made")) : {}
+    case ARGV[0..1]
+    when %w[pr list]
+      puts [{ number: 5, title: "Thing (ABC-1)", body: "", headRefName: "austin/x-a", isCrossRepository: false },
+            { number: 9, title: "Fork (ABC-2)", body: "", headRefName: "austin/x-b", isCrossRepository: true }].to_json
+    when %w[api graphql]
+      puts({ data: { repository: { pr5: { number: 5, baseRefName: "production", stack: nil },
+                                   pr6: { number: 6, baseRefName: "austin/x-a", stack: nil } } } }.to_json)
+    else
+      if ARGV[0] == "api" && ARGV.include?("POST")
+        head = ARGV.find { |a| a.start_with?("head=") }.delete_prefix("head=")
+        made[head] = 6
+        File.write("#{dir}/made", made.to_json)
+        puts({ number: 6 }.to_json)
+      elsif ARGV[0] == "api" && (head = ARGV[1][/head=acme:([^&]+)/, 1])
+        number = head == "austin/x-a" ? 5 : made[head]
+        puts(number ? [{ number: number }].to_json : "[]")
+      end
+    end
+  RUBY
+
+  def test_an_open_pr_on_a_plain_branch_is_adopted_instead_of_opening_a_twin
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        git = ->(*args) { Git.ok?(nil, *args) or raise "git #{args.join(" ")}" }
+        commit = lambda do |msg|
+          File.write("f", msg)
+          git.("add", "f")
+          git.("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg)
+        end
+        git.("init", "-q", "--bare", "origin.git")
+        git.("init", "-q", "-b", "production", "work")
+        Dir.chdir("work") do
+          git.("config", "url.#{dir}/origin.git.insteadOf", "git@github.com:acme/repo.git")
+          git.("remote", "add", "origin", "git@github.com:acme/repo.git")
+          commit.("base")
+          git.("push", "-q", "origin", "production")
+          git.("checkout", "-q", "-b", "austin/x-a")
+          commit.("Thing (ABC-1)")
+          git.("push", "-q", "origin", "austin/x-a")
+          git.("checkout", "-q", "-b", "austin/s/x", "production")
+          commit.("x/a Thing (ABC-1)")
+          commit.("x/b Other (ABC-2)")
+
+          File.write("#{dir}/gh", FAKE_GH)
+          File.chmod(0o755, "#{dir}/gh")
+          trains = []
+          run = lambda do
+            GitHub.instance_variable_set(:@open_pr_numbers, nil)
+            capture_io do
+              Linear::Teams.stub(:keys, %w[ABC]) do
+                stub(:train, ->(*args) { trains << args.map(&:to_s); true }) do
+                  stub(:train_of, ->(_n) { "austin/x-a" }) do
+                    stub(:train_reviewers, ->(_n) { nil }) { create_stacked_prs("production", "austin/s/x") }
+                  end
+                end
+              end
+            end
+          end
+          env = { "PATH" => "#{dir}:#{ENV["PATH"]}", "FAKE_GH_DIR" => dir }
+          with_env(env, &run)
+
+          creates = File.readlines("#{dir}/log").grep(/POST/)
+          assert_equal 1, creates.length
+          assert_match "head=stacks/austin/x/b", creates.first
+          assert_match "base=austin/x-a", creates.first
+          assert_equal Git.out(nil, "rev-parse", "austin/s/x^"), GitHub.remote_sha("austin/x-a")
+          assert_includes trains, ["pr", "remove", "acme/repo", "5"]
+          assert_includes trains, ["pr", "add", "austin/s/x", "acme/repo", "5"]
+
+          File.write("#{dir}/log", "")
+          out, = with_env(env, &run)
+          assert_empty File.readlines("#{dir}/log").grep(/POST/)
+          assert_match "austin/x-a already carries", out
+        end
+      end
+    end
+  end
+
+  def with_env(env)
+    old = env.keys.to_h { |k| [k, ENV[k]] }
+    env.each { |k, v| ENV[k] = v }
+    yield
+  ensure
+    old.each { |k, v| ENV[k] = v }
+  end
+
   def with_reviewers(map, tasks:, &block)
     out, = capture_io do
       Rake.application.stub(:top_level_tasks, tasks) do

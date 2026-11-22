@@ -113,6 +113,51 @@ def report_stack_ordering(findings)
   end
 end
 
+def adoptable_prs
+  result = GitHub.gh("pr", "list", "--repo", Git.repo_name_with_org, "--author", "@me", "--state", "open", "--limit", "200",
+                     "--json", "number,title,body,headRefName,isCrossRepository", stderr: :discard)
+  prs = result.ok? ? JSON.parse(result.out) : []
+  # a source branch would be force-pushed down to one of its own commits
+  prs.select { |pr| !pr["isCrossRepository"] && pr["headRefName"].match?(%r{\Aaustin/(?![su]/)}) }
+end
+
+# GitHub can't move a PR to another head, so we stack on its branch instead. Found by Linear id
+# every run, not remembered, so a re-run lands on the same head and opens no stacks/austin twin.
+def adopt_existing_prs(plan, report: true)
+  prs = nil
+  claims = plan.filter_map do |entry|
+    next if GitHub.open_pr_number(entry[:branch])
+    others = (plan - [entry]).flat_map { |e| Linear.issue_ids(e[:subject], e[:description]) }
+    ids = Linear.issue_ids(entry[:subject], entry[:description]) - others
+    next if ids.empty?
+    prs ||= adoptable_prs
+    matches = prs.select { |pr| Linear.issue_ids(pr["title"], pr["body"]).intersect?(ids) }
+    next [entry, matches.first] if matches.length == 1
+    warning "#{matches.length} open PRs of yours carry #{ids.join(", ")}#{matches.map { |pr| " ##{pr["number"]}" }.join}; opening #{entry[:branch]} for #{entry[:subject]}" if report
+    nil
+  end
+  claims.group_by { |_, pr| pr["number"] }.each do |number, pairs|
+    if pairs.length > 1
+      warning "##{number} carries the ids of #{pairs.length} commits; adopting it for none of them" if report
+      next
+    end
+    entry, pr = pairs.first
+    info "Adopting ##{number} on #{pr["headRefName"]} for #{entry[:subject]}" if report
+    entry[:branch] = pr["headRefName"]
+    entry[:adopted] = true
+  end
+  plan
+end
+
+def train_of(pr_number)
+  @train_rows ||= begin
+    JSON.parse(Ax.call("pr", "list", "--json", stderr: :discard)&.out.to_s)
+  rescue JSON::ParserError
+    []
+  end
+  @train_rows.find { |row| row["repo"] == Git.repo_name_with_org && row["number"] == pr_number }&.dig("train")
+end
+
 def sync_stacked_pr(entry, base)
   branch = entry[:branch]
   pr_number = GitHub.open_pr_number(branch)
@@ -225,11 +270,7 @@ namespace :stacking do
       Git.push
       Git.stream nil, "checkout", branch
       Git.ensure_clean
-      pr_numbers = []
-      commits.each do |commit|
-        pr_number = get_stacked_pr_number(commit)
-        pr_numbers << pr_number unless pr_number.nil?
-      end
+      pr_numbers = stacked_pr_numbers(commits)
       if pr_numbers.empty?
         warning "No stacked PRs found for branch #{branch}"
       else
@@ -250,11 +291,7 @@ namespace :stacking do
       Git.stream nil, "checkout", branch
       commits = Git.my_commits_between(base_stacking_branch, branch, "austin")
       next if commits.empty?
-      pr_numbers = []
-      commits.each do |commit|
-        pr_number = get_stacked_pr_number(commit)
-        pr_numbers << pr_number unless pr_number.nil?
-      end
+      pr_numbers = stacked_pr_numbers(commits)
       if pr_numbers.empty?
         warning "No stacked PRs found for branch #{branch}"
       else
@@ -280,7 +317,7 @@ namespace :stacking do
       warning "No stacked commits between #{base_stacking_branch} and #{branch}; nothing to assign"
       next
     end
-    pr_numbers = commits.filter_map { |c| get_stacked_pr_number(c) }
+    pr_numbers = stacked_pr_numbers(commits)
     if pr_numbers.empty?
       warning "Found #{commits.length} stacked commits but no PRs for any of them"
       next
@@ -297,7 +334,7 @@ namespace :stacking do
       warning "No stacked commits between #{base_stacking_branch} and #{branch}; nothing to bind"
       next
     end
-    pr_numbers = commits.filter_map { |c| get_stacked_pr_number(c) }
+    pr_numbers = stacked_pr_numbers(commits)
     if pr_numbers.empty?
       warning "Found #{commits.length} stacked commits but no PRs for any of them"
       next
@@ -320,7 +357,9 @@ namespace :stacking do
     report_stack_ordering(ordering_findings)
 
     Git.stream nil, "fetch", "-q", "origin", base
-    validate_stack_plan(plan.reject { |entry| already_in_base?(entry[:commit], base) })
+    live = plan.reject { |entry| already_in_base?(entry[:commit], base) }
+    validate_stack_plan(live)
+    adopt_existing_prs(live)
     info "Pushing #{plan.length} stacked branch(es)"
     prev_branch = base
     prev_sha = nil
@@ -345,6 +384,10 @@ namespace :stacking do
       end
       expected_bases[pr_number] = prev_branch
       prev_branch = entry[:branch]
+      if entry[:adopted] && TRAIN_ENABLED && ![nil, parent].include?(old = train_of(pr_number))
+        info "Taking ##{pr_number} out of train #{old}"
+        train("pr", "remove", Git.repo_name_with_org, pr_number)
+      end
       # Only position it if it actually went in — moving a PR that is not in the train is a
       # refusal we would then report as a successful reorder.
       if train("pr", "add", parent, Git.repo_name_with_org, pr_number)
@@ -374,14 +417,9 @@ namespace :stacking do
     warning "gh stack link failed; the PRs are chained by base branch but carry no stack map"
   end
 
-  def get_first_stacked_pr_number(base)
-    first_commit = get_first_commit(base)
-    return nil if first_commit.nil?
-    get_stacked_pr_number(first_commit)
-  end
-
-  def get_stacked_pr_number(commit)
-    GitHub.open_pr_number(plan_stacked_entry(commit)[:branch])
+  def stacked_pr_numbers(commits)
+    plan = adopt_existing_prs(commits.map { |commit| plan_stacked_entry(commit) }, report: false)
+    plan.filter_map { |entry| GitHub.open_pr_number(entry[:branch]) }
   end
 
   def get_first_commit(base)
