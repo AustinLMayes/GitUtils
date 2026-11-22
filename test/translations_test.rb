@@ -54,16 +54,16 @@ class TranslationsTest < Minitest::Test
   end
 
   def test_on_the_train_with_reviewers_is_left_alone
-    fake_ax('{"intendedReviewers":["teamziax/dev"]}', 0)
+    fake_ax('{"intendedReviewers":["teamziax/game"]}', 0)
     assert sweep
     assert_equal ["pr show #{REPO} 8947"], calls
   end
 
-  def test_on_the_train_with_no_reviewers_only_gets_dev
+  def test_on_the_train_with_no_reviewers_only_gets_game
     fake_ax('{"intendedReviewers":[]}', 0)
     assert sweep
     assert_equal 2, calls.length
-    assert_match(/\Apr assign #{REPO} 8947 /, calls.last)
+    assert_equal "pr assign #{REPO} 8947 #{Reviewers.expand_all(["game"], org: "teamziax").join(" ")}", calls.last
   end
 
   def test_a_train_it_cannot_read_is_a_failure_and_adds_nothing
@@ -73,7 +73,7 @@ class TranslationsTest < Minitest::Test
   end
 
   def test_pending_runs_go_through_status_then_approve
-    fake_ax('{"intendedReviewers":["teamziax/dev"]}', 0)
+    fake_ax('{"intendedReviewers":["teamziax/game"]}', 0)
     @runs = [{ "id" => 1, "conclusion" => "action_required", "status" => "completed" }]
     invoked = []
     %w(actions:status actions:approve).each do |name|

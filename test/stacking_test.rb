@@ -143,12 +143,12 @@ class StackingTest < Minitest::Test
   end
 
   def test_warns_when_the_train_has_no_reviewers_for_a_pr
-    out = with_reviewers({ 7 => [], 8 => ["teamziax/developers"] }, tasks: ["stacking:diff"]) do
+    out = with_reviewers({ 7 => [], 8 => ["teamziax/game"] }, tasks: ["stacking:diff"]) do
       warn_unassigned([7, 8], "stacking:assign", "austin/s/x")
     end
     assert_match "No reviewers on #7,", out
     refute_match "#8", out
-    assert_match "fgutils 'stacking:assign[game]'", out
+    assert_match "fgutils 'stacking:assign[<handle>]', handle one of game,", out
   end
 
   def test_quiet_when_assign_runs_in_the_same_invocation
