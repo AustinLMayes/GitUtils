@@ -89,7 +89,7 @@ namespace :prs do
             GitHub.change_pr_title(Git.current_branch, title)
             GitHub.change_pr_body(Git.current_branch, body)
         else
-            res = GitHub.make_pr(title, suffix: "", body: body, draft: true)
+            res = GitHub.make_pr(title, suffix: "", body: body, draft: true, base: ENV["MAIN_BRANCH"])
         end
 
         Git.stream nil, "checkout", @current
