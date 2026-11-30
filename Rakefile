@@ -17,6 +17,16 @@ require 'active_support/time'
 # Linear to a testing state — and it was doing that for commits it never pushed.
 TRAIN_ENABLED = ENV["GUTILS_NO_TRAIN"] != "true"
 
+# PRTrain reviews and merges for teamziax only (`PRTrain::Actions::AGENT_ORG`).
+TRAIN_ORGS = %w[teamziax].freeze
+
+def train_knows?(repo)
+  return true if TRAIN_ORGS.include?(repo.split("/").first)
+
+  warning "PRTrain doesn't run #{repo}, so the PR stays out of a train"
+  false
+end
+
 # 🔴 `ax`, not a socket. These used to POST to localhost:4567 through `ExternalServer#send_request`,
 # which answers true/false — so a task could loop over ten PRs, have every one refused, and print
 # ten successes. `ax` reads the daemon's receipt and says what actually moved.

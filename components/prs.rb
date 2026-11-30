@@ -40,6 +40,7 @@ namespace :prs do
             res = make_prs(Git.last_commit_message.values.join("\n"))
             if !res.nil?
                 info res
+                next unless train_knows?(Git.repo_name_with_org)
                 train("pr", "add", branch, Git.repo_name_with_org, res)
                 warn_unassigned([res], "prs:assign", branch)
             end
@@ -89,7 +90,7 @@ namespace :prs do
             GitHub.change_pr_title(Git.current_branch, title)
             GitHub.change_pr_body(Git.current_branch, body)
         else
-            res = GitHub.make_pr(title, suffix: "", body: body, draft: true, base: ENV["MAIN_BRANCH"])
+            res = GitHub.make_pr(title, suffix: "", body: body, draft: true, base: GitHub.pr_base)
         end
 
         Git.stream nil, "checkout", @current

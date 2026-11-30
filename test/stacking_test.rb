@@ -100,9 +100,11 @@ class StackingTest < Minitest::Test
 
         diffed = []
         capture_io do
-          Git.stub(:push, true) do
-            TOPLEVEL_BINDING.receiver.stub(:create_unique_stacked_prs, ->(_base, branch) { diffed << branch }) do
-              Rake::Task["ustacking:diff"].execute(Rake::TaskArguments.new([], ["all"]))
+          GitHub.stub(:pr_base, "production") do
+            Git.stub(:push, true) do
+              TOPLEVEL_BINDING.receiver.stub(:create_unique_stacked_prs, ->(_base, branch) { diffed << branch }) do
+                Rake::Task["ustacking:diff"].execute(Rake::TaskArguments.new([], ["all"]))
+              end
             end
           end
         end
@@ -126,17 +128,17 @@ class StackingTest < Minitest::Test
         git.("checkout", "-q", "-b", "austin/wl-shared", "production")
 
         hits = nil
-        capture_io { hits = stack_sources("wl/2fa") }
+        capture_io { hits = GitHub.stub(:pr_base, "production") { stack_sources("wl/2fa") } }
         assert_equal [["austin/s/whitelist", 2, 2]], hits.map { |h| [h[:branch], h[:position], h[:of]] }
         assert_equal Git.out(nil, "rev-parse", "austin/s/whitelist"), hits.first[:sha]
 
-        capture_io { hits = stack_sources(stack_source_target("origin/stacks/austin/fix/chat")) }
+        capture_io { hits = GitHub.stub(:pr_base, "production") { stack_sources(stack_source_target("origin/stacks/austin/fix/chat")) } }
         assert_equal ["austin/u/bugs"], hits.map { |h| h[:branch] }
 
-        capture_io { hits = stack_sources("add shared accounts") }
+        capture_io { hits = GitHub.stub(:pr_base, "production") { stack_sources("add shared accounts") } }
         assert_equal ["wl/shared Add shared accounts"], hits.map { |h| h[:subject] }
 
-        capture_io { hits = stack_sources("wl") }
+        capture_io { hits = GitHub.stub(:pr_base, "production") { stack_sources("wl") } }
         assert_empty hits
       end
     end

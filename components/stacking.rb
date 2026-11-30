@@ -224,7 +224,11 @@ end
 
 namespace :stacking do
   def base_stacking_branch
-    ENV["MAIN_BRANCH"] || "production"
+    GitHub.pr_base
+  end
+
+  def unique_stacking_base
+    GitHub.pr_base(env: false)
   end
 
   def get_branches(args)
@@ -448,7 +452,7 @@ namespace :stacking do
   end
 
   def stacking_base_for(branch)
-    branch.start_with?("austin/u/") ? "production" : base_stacking_branch
+    branch.start_with?("austin/u/") ? unique_stacking_base : base_stacking_branch
   end
 
   def expected_stacked_branch(commit)

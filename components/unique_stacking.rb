@@ -20,7 +20,7 @@ namespace :ustacking do
       Git.stream nil, "checkout", branch
       Git.ensure_clean
       Git.push(force: true)
-      create_unique_stacked_prs("production", branch)
+      create_unique_stacked_prs(unique_stacking_base, branch)
     end
     Git.stream nil, "checkout", current
   end
@@ -30,7 +30,7 @@ namespace :ustacking do
     branches = get_unique_branches(args)
     branches.each do |branch|
       Git.stream nil, "checkout", branch
-      commits = Git.my_commits_between("production", Git.current_branch, "austin")
+      commits = Git.my_commits_between(unique_stacking_base, Git.current_branch, "austin")
       next if commits.empty?
       Git.stream nil, "checkout", $dev_branch
       Git.ensure_clean
@@ -46,7 +46,7 @@ namespace :ustacking do
       Git.stream nil, "checkout", branch
       Git.ensure_clean
       commits.each do |commit|
-        pr_number = get_pr_number("production", commit)
+        pr_number = get_pr_number(unique_stacking_base, commit)
         if pr_number.nil?
           warning "No stacked PR found for branch #{branch} and commit #{commit}, skipping"
         else
@@ -63,11 +63,11 @@ namespace :ustacking do
     branches = get_unique_branches(args)
     branches.each do |branch|
       Git.stream nil, "checkout", branch
-      commits = Git.my_commits_between("production", branch, "austin")
+      commits = Git.my_commits_between(unique_stacking_base, branch, "austin")
       next if commits.empty?
       pr_numbers = []
       commits.each do |commit|
-        pr_number = get_pr_number("production", commit)
+        pr_number = get_pr_number(unique_stacking_base, commit)
         if pr_number.nil?
           warning "No stacked PR found for branch #{branch} and commit #{commit}, skipping"
         else
@@ -94,12 +94,12 @@ namespace :ustacking do
         error e.message
       end
     branch = Git.current_branch
-    commits = Git.my_commits_between("production", branch, "austin")
+    commits = Git.my_commits_between(unique_stacking_base, branch, "austin")
     if commits.empty?
-      warning "No unique-stacked commits between production and #{branch}; nothing to assign"
+      warning "No unique-stacked commits between #{unique_stacking_base} and #{branch}; nothing to assign"
       next
     end
-    pr_numbers = commits.filter_map { |c| get_pr_number("production", c) }
+    pr_numbers = commits.filter_map { |c| get_pr_number(unique_stacking_base, c) }
     if pr_numbers.empty?
       warning "Found #{commits.length} unique-stacked commits but no PRs for any of them"
       next
@@ -111,12 +111,12 @@ namespace :ustacking do
   desc "Mark every PR in the current unique stack as QA-bound so the train holds it until QA Passed"
   task bind_qa: :before do |task, args|
     branch = Git.current_branch
-    commits = Git.my_commits_between("production", branch, "austin")
+    commits = Git.my_commits_between(unique_stacking_base, branch, "austin")
     if commits.empty?
-      warning "No unique-stacked commits between production and #{branch}; nothing to bind"
+      warning "No unique-stacked commits between #{unique_stacking_base} and #{branch}; nothing to bind"
       next
     end
-    pr_numbers = commits.filter_map { |c| get_pr_number("production", c) }
+    pr_numbers = commits.filter_map { |c| get_pr_number(unique_stacking_base, c) }
     if pr_numbers.empty?
       warning "Found #{commits.length} unique-stacked commits but no PRs for any of them"
       next
@@ -211,10 +211,10 @@ namespace :ustacking do
       if Dir.exist?("microservices")
         cmd = "./gradlew -p microservices classes && ./gradlew :data-interface:classes"
       end
-      commits = Git.my_commits_between("production", branch, "austin")
+      commits = Git.my_commits_between(unique_stacking_base, branch, "austin")
       commits.each do |commit|
         tmp = "tmp/ustack/test-#{commit}"
-        Git.stream nil, "checkout", "-b", tmp, "production"
+        Git.stream nil, "checkout", "-b", tmp, unique_stacking_base
         cherry = Git.stream nil, "cherry-pick", "-n", commit
         if cherry
           info "Running #{cmd} on commit #{commit} in branch #{tmp}"
@@ -228,7 +228,7 @@ namespace :ustacking do
           warning "Cherry-pick failed for commit #{commit} in branch #{tmp}"
           failed << commit
         end
-        Git.stream nil, "reset", "--hard", "production"
+        Git.stream nil, "reset", "--hard", unique_stacking_base
         Git.stream nil, "checkout", branch
         Git.stream nil, "branch", "-D", tmp
       end
