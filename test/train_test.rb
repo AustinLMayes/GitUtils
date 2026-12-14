@@ -63,9 +63,9 @@ class TrainTest < Minitest::Test
   end
 
   def test_train_reviewers_reads_intended_reviewers
-    fake_ax('{"intendedReviewers": ["teamziax/developers"]}', 0)
+    fake_ax('{"intendedReviewers": ["acme/developers"]}', 0)
     Git.stub(:repo_name_with_org, "o/r") do
-      assert_equal ["teamziax/developers"], train_reviewers(7)
+      assert_equal ["acme/developers"], train_reviewers(7)
     end
     assert_equal "pr show o/r 7\n", File.read(File.join(@dir, "argv"))
   end

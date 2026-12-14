@@ -202,7 +202,7 @@ namespace :actions do
     end
 
     def actions_required_contexts(repo, base)
-        # Rulesets first — cubecraft 404s on /branches/production/protection and keeps the real
+        # Rulesets first — some repos 404 on /branches/production/protection and keeps the real
         # answer in a ruleset.
         rules = actions_gh_json("repos/#{repo}/rules/branches/#{base}", soft: true) || []
         contexts = rules.select { |rule| rule["type"] == "required_status_checks" }
@@ -227,7 +227,7 @@ namespace :actions do
         reported
     end
 
-    # A required context does not name its workflow — "Build CubeCraft / Gradle Run" comes out of the
+    # A required context does not name its workflow — "Build App / Gradle Run" comes out of the
     # "Validate PR" workflow. Join check runs to runs through the check suite on a PR that actually
     # finished, rather than guessing from the names.
     def actions_context_producers(repo, base, contexts, samples: 5)

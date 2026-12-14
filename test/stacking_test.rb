@@ -12,11 +12,11 @@ class StackingTest < Minitest::Test
   end
 
   def problems(plan)
-    Linear::Teams.stub(:keys, %w[ROC CCENG]) { stack_plan_problems(plan) }
+    Linear::Teams.stub(:keys, %w[ABC DEF]) { stack_plan_problems(plan) }
   end
 
   def test_a_clean_stack_has_no_problems
-    assert_empty problems([entry("flags/a", "Add a (ROC-1432)"), entry("flags/b", "Add b (ROC-1433)")])
+    assert_empty problems([entry("flags/a", "Add a (ABC-1432)"), entry("flags/b", "Add b (ABC-1433)")])
   end
 
   def test_two_commits_on_one_token_push_over_each_other
@@ -33,19 +33,19 @@ class StackingTest < Minitest::Test
   end
 
   def test_one_umbrella_id_across_the_identity_pilot_is_refused
-    plan = (1..5).map { |n| entry("identity/p#{n}", "Step #{n} (ROC-1)") }
+    plan = (1..5).map { |n| entry("identity/p#{n}", "Step #{n} (ABC-1)") }
     found = problems(plan)
     assert_equal 1, found.length
-    assert_match "ROC-1 is the only Linear id on 5 commits", found.first
+    assert_match "ABC-1 is the only Linear id on 5 commits", found.first
   end
 
   def test_an_id_in_the_body_counts
-    found = problems([entry("a/one", "One", "ROC-7"), entry("a/two", "Two (ROC-7)")])
-    assert_match "ROC-7", found.join
+    found = problems([entry("a/one", "One", "ABC-7"), entry("a/two", "Two (ABC-7)")])
+    assert_match "ABC-7", found.join
   end
 
   def test_a_shared_parent_beside_each_child_id_passes
-    assert_empty problems([entry("a/one", "One (ROC-1432) ROC-1431"), entry("a/two", "Two (ROC-1433) ROC-1431")])
+    assert_empty problems([entry("a/one", "One (ABC-1432) ABC-1431"), entry("a/two", "Two (ABC-1433) ABC-1431")])
   end
 
   def test_tokens_that_are_not_linear_teams_are_ignored
@@ -145,12 +145,12 @@ class StackingTest < Minitest::Test
   end
 
   def test_warns_when_the_train_has_no_reviewers_for_a_pr
-    out = with_reviewers({ 7 => [], 8 => ["teamziax/game"] }, tasks: ["stacking:diff"]) do
+    out = with_reviewers({ 7 => [], 8 => ["acme/game"] }, tasks: ["stacking:diff"]) do
       warn_unassigned([7, 8], "stacking:assign", "austin/s/x")
     end
     assert_match "No reviewers on #7,", out
     refute_match "#8", out
-    assert_match "fgutils 'stacking:assign[<handle>]', handle one of game,", out
+    assert_match "fgutils 'stacking:assign[<handle>]', handle from", out
   end
 
   def test_quiet_when_assign_runs_in_the_same_invocation
