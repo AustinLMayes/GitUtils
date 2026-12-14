@@ -56,7 +56,7 @@ def label_namespace(label)
 end
 
 # These name the KIND of change, not the area it touches, so two of them in one stack say nothing
-# about whether either repairs the other. Measured over cubecraft production: 12 real `fix/*` runs,
+# about whether either repairs the other. Measured over one large production repo: 12 real `fix/*` runs,
 # 60 commit pairs, zero shared files — every one an independent pre-existing fix that belongs
 # stacked. Without this the check fires ~28 times on one 8-commit `fix/*` stack and gets ignored.
 GENERIC_LABEL_NAMESPACES = %w[fix fixes hotfix chore clean cleanup misc wip nit tmp revert].freeze
@@ -66,7 +66,7 @@ def topical_namespace?(label)
   !ns.empty? && !GENERIC_LABEL_NAMESPACES.include?(ns.downcase)
 end
 
-# P1 (cube-commit-testing): a fix for a defect introduced by commit N lands at or before N, amended
+# A fix for a defect introduced by commit N lands at or before N, amended
 # in — not stacked on top of it. #7292 is the case: its repair sat in review above the commit whose
 # breakage it fixed, and that breakage reached production alone.
 def downstream_fix_findings(plan)

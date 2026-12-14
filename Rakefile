@@ -17,8 +17,8 @@ require 'active_support/time'
 # Linear to a testing state — and it was doing that for commits it never pushed.
 TRAIN_ENABLED = ENV["GUTILS_NO_TRAIN"] != "true"
 
-# PRTrain reviews and merges for teamziax only (`PRTrain::Actions::AGENT_ORG`).
-TRAIN_ORGS = %w[teamziax].freeze
+# Orgs PRTrain runs for (`PRTrain::Actions::AGENT_ORG`), comma-separated. Empty means no train.
+TRAIN_ORGS = ENV.fetch("GUTILS_TRAIN_ORGS", "").split(",").map(&:strip).reject(&:empty?).freeze
 
 def train_knows?(repo)
   return true if TRAIN_ORGS.include?(repo.split("/").first)

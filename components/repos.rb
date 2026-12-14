@@ -27,9 +27,6 @@ namespace :r do
     workflows += Dir.glob(".github/workflows/*.yaml").map { |f| File.basename(f, ".yaml") }
     error "No workflows found" if workflows.empty?
     flags = ""
-    if Git.capture("remote", "-v").include?("rocket-data-platform")
-      flags += "-f environment=man1-#{branch == "production" ? "prod" : "dev"}1"
-    end
     args.extras.drop(1).each do |query|
       query = Regexp.new(query, Regexp::IGNORECASE)
       workflows.each do |workflow|

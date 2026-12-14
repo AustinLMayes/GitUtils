@@ -10,14 +10,5 @@ namespace :train do
     # train, and firing them anyway is how a half-started train looks started.
     next unless train("pr", "add", branch, repo, num)
     next unless train("pr", "unpause", repo, num)
-
-    # The translations train is automated end-to-end — bump its priority so it
-    # outranks any concurrent feature trains in spread/expedite, and pre-stage
-    # the `game` team as the intended reviewer so the next request_review tick
-    # assigns + pings them without manual intervention.
-    if branch == "translations"
-      train("train", "priority", branch, 50)
-      train("pr", "assign", repo, num, "game")
-    end
   end
 end

@@ -22,7 +22,7 @@ namespace :linear do
         end
         if ensure_mine
           email = issue.dig("assignee", "email")
-          if email != "austin@ziax.com"
+          if email != ENV.fetch("LINEAR_EMAIL") { error "Set LINEAR_EMAIL to check assignees" }
             warning "Skipping #{id} as it is not assigned to me (#{email.inspect})"
             next
           end
